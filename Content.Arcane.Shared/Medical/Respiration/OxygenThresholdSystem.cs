@@ -4,7 +4,7 @@ using Content.Shared.Mobs.Systems;
 namespace Content.Arcane.Shared.Medical.Respiration;
 
 /// <summary>
-/// Shares the body's oxygen knockout threshold between resuscitation and respiratory symptoms.
+/// Shares the body's severe asphyxiation threshold between resuscitation and respiratory symptoms.
 /// </summary>
 public sealed partial class OxygenThresholdSystem : EntitySystem
 {
