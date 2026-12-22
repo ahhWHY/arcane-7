@@ -1,5 +1,4 @@
 using Content.Arcane.Common.Medical.HealthAnalyzer;
-using Content.Arcane.Common.Medical.Respiration;
 using Content.Arcane.Client.Medical.Overlays;
 using Content.Arcane.Server.Medical.Respiration;
 using Content.Arcane.Shared.Medical.Respiration;
@@ -8,14 +7,10 @@ using Content.IntegrationTests.Fixtures;
 using Content.IntegrationTests.Fixtures.Attributes;
 using Content.Medical.Common.Body;
 using Content.Medical.Common.Targeting;
-using Content.Server.Body.Components;
-using Content.Server.Body.Systems;
 using Content.Shared.Bed.Sleep;
 using Content.Shared.Bed.Components;
 using Content.Shared.Buckle;
 using Content.Shared.Damage.Systems;
-using Content.Shared.Eye.Blinding.Components;
-using Content.Shared.Eye.Blinding.Systems;
 using Content.Shared.Mobs;
 using Content.Shared.Mobs.Systems;
 using Content.Shared.StatusEffectNew;
@@ -46,54 +41,17 @@ public sealed class OxygenKnockoutTest : GameTest
 
     [Test]
     [RunOnSide(Side.Server)]
-    public void OxygenSleepFollowsDamageThresholdsAndImmunityWithoutClearingSedation()
+    public void AsphyxiationDoesNotApplyMedicalSleep()
     {
         var patient = SSpawn("MobHuman");
-        var thresholds = SEntMan.System<MobThresholdSystem>();
         var limit = SEntMan.System<OxygenThresholdSystem>().GetThreshold(patient)!.Value;
-        Damage(patient, limit - 1f);
-        Assert.That(Asleep(patient), Is.False);
-        Damage(patient, 1);
-        Assert.That(Asleep(patient), Is.True);
-        var vision = new CanSeeAttemptEvent();
-        SEntMan.EventBus.RaiseLocalEvent(patient, vision);
-        Assert.That(vision.Blind, Is.True);
-        var awakeVision = new CanSeeAttemptEvent { IgnoreSleeping = true };
-        SEntMan.EventBus.RaiseLocalEvent(patient, awakeVision);
-        Assert.That(awakeVision.Blind, Is.False, "Medical vision may ignore sleep without waking the patient.");
-        var eyeSystem = SEntMan.System<EyeClosingSystem>();
-        var eyelids = SEntMan.EnsureComponent<EyeClosingComponent>(patient);
-        eyeSystem.SetEyelids((patient, eyelids), true);
-        var closedEyes = new CanSeeAttemptEvent { IgnoreSleeping = true };
-        SEntMan.EventBus.RaiseLocalEvent(patient, closedEyes);
-        Assert.That(closedEyes.Blind, Is.True, "Ignoring sleep must preserve independently closed eyes.");
-        eyeSystem.SetEyelids((patient, eyelids), false);
-        Assert.That(SEntMan.System<MobStateSystem>().IsAlive(patient), Is.True);
-        Assert.That(SEntMan.System<RespiratorSystem>().CanBreathe(patient, SComp<RespiratorComponent>(patient)), Is.True);
-
-        thresholds.SetMobStateThreshold(patient, (limit + 10f) * 2f, MobState.SoftCrit);
-        Assert.That(Asleep(patient), Is.False, "The same damage is below the new body's threshold.");
+        Damage(patient, limit);
+        Assert.That(SEntMan.HasComponent<SleepingComponent>(patient), Is.False);
+        Assert.That(_effects.TryGetStatusEffect(patient, SleepingSystem.StatusEffectForcedSleeping, out _), Is.False);
         Damage(patient, 10);
-        Assert.That(Asleep(patient), Is.True);
-        SEntMan.AddComponent<BreathingImmunityComponent>(patient);
-        Assert.That(Asleep(patient), Is.False);
-        SEntMan.RemoveComponent<BreathingImmunityComponent>(patient);
-        Assert.That(Asleep(patient), Is.True);
-
-        SEntMan.AddComponent<SpecialBreathingImmunityComponent>(patient);
-        Assert.That(Asleep(patient), Is.False);
-        SEntMan.RemoveComponent<SpecialBreathingImmunityComponent>(patient);
-        Assert.That(Asleep(patient), Is.True);
-
-        SEntMan.RemoveComponent<RespiratorComponent>(patient);
-        Assert.That(Asleep(patient), Is.False);
-        SEntMan.AddComponent<RespiratorComponent>(patient);
-        Assert.That(Asleep(patient), Is.True);
-
-        _effects.TrySetStatusEffectDuration(patient, SleepingSystem.StatusEffectForcedSleeping, TimeSpan.FromSeconds(10));
-        Damage(patient, -1);
-        Assert.That(Asleep(patient), Is.False);
-        Assert.That(SEntMan.HasComponent<SleepingComponent>(patient), Is.True);
+        Assert.That(SEntMan.HasComponent<SleepingComponent>(patient), Is.False);
+        Assert.That(_effects.TryGetStatusEffect(patient, SleepingSystem.StatusEffectForcedSleeping, out _), Is.False);
+        Assert.That(SEntMan.System<MobStateSystem>().IsAlive(patient), Is.True);
     }
 
     [Test]
@@ -291,8 +249,6 @@ public sealed class OxygenKnockoutTest : GameTest
             });
         }
     }
-
-    private bool Asleep(EntityUid patient) => _effects.TryGetStatusEffect(patient, OxygenKnockoutSystem.OxygenSleep, out _);
 
     private float Oxygen(EntityUid patient) => _damage.GetAllDamage(patient).DamageDict.GetValueOrDefault("Asphyxiation").Float();
 
